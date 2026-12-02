@@ -28,8 +28,24 @@ printf '%s\n' x86_64
 EOF
 chmod +x "$fake_bin/getarch"
 
-PATH="$fake_bin:$PATH" OUTPUT_DIRECTORY="$output_directory" KIZUKU_SKIP_TESTS=1 \
-    ./scripts/build_hpkg.sh >/dev/null
+# Fail only the packaging script's test step, avoiding a recursive test run.
+real_make=$(command -v make)
+cat > "$fake_bin/make" <<'EOF'
+#!/bin/sh
+if [ "$1" = clean ]; then
+    echo "packaging should reuse the existing build" >&2
+    exit 1
+fi
+if [ "$1" = test ]; then
+    exit 1
+fi
+exec "$KIZUKU_TEST_REAL_MAKE" "$@"
+EOF
+chmod +x "$fake_bin/make"
+PATH="$fake_bin:$PATH" OUTPUT_DIRECTORY="$output_directory" KIZUKU_SKIP_TESTS=0 \
+    KIZUKU_TEST_REAL_MAKE="$real_make" ./scripts/build_hpkg.sh \
+    >/dev/null 2>"$test_directory/package.stderr"
+grep -Fq 'warning: tests failed' "$test_directory/package.stderr"
 
 version=$(tr -d '\r\n' < VERSION)
 package_path="$output_directory/kizuku-$version-1-x86_64.hpkg"

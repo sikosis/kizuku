@@ -204,13 +204,17 @@ Run the packaging command on Haiku:
 make hpkg
 ```
 
-This performs a clean build, runs the test suite, stages the executable and
-documentation, and uses Haiku's native `package` command to create these files:
+This reuses an up-to-date executable or builds it if needed, runs the test suite,
+and stages the executable and documentation. Haiku's native `package` command
+creates the HPKG, and the script also writes its checksum.
 
 ```text
 dist/kizuku-<version>-1-<architecture>.hpkg
 dist/kizuku-<version>-1-<architecture>.hpkg.sha256
 ```
+
+If tests fail after a successful build, packaging reports a warning and
+continues. Running `make test` directly still returns a failing status.
 
 The architecture is detected with `getarch -p`. The package installs Kizuku as
 `/boot/system/bin/kizuku`. Upload the HPKG and its checksum to the matching

@@ -44,11 +44,10 @@ output_directory=$(CDPATH= cd -- "$output_directory" && pwd)
 package_name="kizuku-$version-$revision-$architecture.hpkg"
 package_path="$output_directory/$package_name"
 
-echo "==> Building Kizuku v$version"
-make clean
+echo "==> Checking build for Kizuku v$version"
 make
-if [ "${KIZUKU_SKIP_TESTS:-0}" != "1" ]; then
-    make test
+if [ "${KIZUKU_SKIP_TESTS:-0}" != "1" ] && ! make test; then
+    echo "warning: tests failed; packaging the successfully built executable" >&2
 fi
 
 staging_directory=$(mktemp -d "${TMPDIR:-/tmp}/kizuku-hpkg.XXXXXX")

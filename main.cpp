@@ -28,7 +28,7 @@ namespace fs = std::filesystem;
 namespace {
 
 #ifndef KIZUKU_VERSION
-#define KIZUKU_VERSION "0.44"
+#define KIZUKU_VERSION "0.46"
 #endif
 
 constexpr const char* kReset = "\033[0m";
@@ -1828,7 +1828,7 @@ bool editExistingScript(fs::path path, std::string& error, fs::path& editedPath,
 
     error.clear();
     if (!editScriptOnce(path, error)) {
-        return true; // was false
+        return false;
     }
     showStyled("Script updated successfully", randomColour());
 
@@ -2342,6 +2342,7 @@ void printUsage(const char* executable) {
               << "and project-directory selection. Plain terminal prompts are used otherwise.\n"
               << "Generated builds can optionally launch and stop a Shinko progress overlay.\n"
               << "They can also pipe custom text through TTFX using a random effect.\n"
+              << "DiamFont custom titles are available when creating or editing scripts.\n"
               << "\n"
               << "Built-in themes: Kizuku (default), Coast, Sakura, Forest, Sunset, Lavender, Slate,\n"
               << "Desert, Neon, Rosewood, Arctic, Citrus and ten popular four-colour palettes.\n";
