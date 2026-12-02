@@ -360,8 +360,9 @@ std::optional<std::string> captureHum(const std::vector<std::string>& arguments)
 //---------------------------------------------------------------------------------------------------------------------------------//
 
 
-std::string prompt(const std::string& label, const std::string& fallback = {}) {
-    if (gUseHum) {
+std::string prompt(const std::string& label, const std::string& fallback = {},
+                   bool useHumInput = true) {
+    if (gUseHum && useHumInput) {
         std::vector<std::string> arguments = {"input", "--prompt", label + ": ", "--no-show-help"};
         if (!fallback.empty()) {
             arguments.insert(arguments.end(), {"--placeholder", fallback});
@@ -657,7 +658,7 @@ std::vector<std::string> buildAllOrNothingSnippet(const std::vector<std::string>
 
 std::vector<std::string> buildHumSnippet(const std::string& type) {
     if (type == "Add Custom Title") {
-        const auto title = prompt("Custom title text", "Project Title");
+        const auto title = prompt("Custom title text", "Project Title", false);
         return {"if [ ! -x " + std::string(kTtfxPath) + " ]; then",
                 "    echo \"This build file requires TTFX at " +
                     std::string(kTtfxPath) + ".\" >&2",
@@ -1527,6 +1528,8 @@ bool rewriteScript(const fs::path& path, const std::vector<std::string>& lines, 
 //---------------------------------------------------------------------------------------------------------------------------------//
 
 
+bool restyleExistingScript(std::string& error, fs::path path = {});
+
 bool editScriptOnce(const fs::path& path, std::string& error) {
     if (!fs::is_regular_file(path)) {
         error = path.string() + " is not a regular file";
@@ -1552,12 +1555,15 @@ bool editScriptOnce(const fs::path& path, std::string& error) {
     }
 
     const auto type = selectOption("Edit Actions:",
-        {"Update Script Version", "Update Title", "Hum Confirm", "Check Hum Confirm Status",
+        {"Update Script Version", "Update Title", "Retheme Script", "Hum Confirm", "Check Hum Confirm Status",
          "Output to Log", "Add Shinko",  "Add Custom Title", "TTFX Output",
          "All or Nothing", "Git Pull Basic", "Fancy Git Pull", "Git Last Commit Show",
          "Hum Choose", "Hum Input", "Hum File Picker", "Hum Style", "Hum Write", "Hum Spin"},
         "Hum Confirm");
     
+    if (type == "Retheme Script") {
+        return restyleExistingScript(error, path);
+    }
     if (type == "Check Hum Confirm Status") {
         const bool hasHumConfirmation = std::any_of(lines.begin(), lines.end(),
             [](const std::string& scriptLine) {
@@ -1918,38 +1924,29 @@ std::size_t replaceThemeColours(std::string& line, const Theme& theme,
     std::size_t replacements = 0;
     std::size_t searchFrom = 0;
     while (true) {
-        const auto option = line.find("--foreground", searchFrom);
-        if (option == std::string::npos) {
+        const auto colourStart = line.find('#', searchFrom);
+        if (colourStart == std::string::npos) {
             break;
         }
-        std::size_t tokenStart = option + std::string("--foreground").size();
-        while (tokenStart < line.size() && std::isspace(static_cast<unsigned char>(line[tokenStart]))) {
-            ++tokenStart;
+        auto colourEnd = colourStart + 1;
+        while (colourEnd < line.size() &&
+               std::isxdigit(static_cast<unsigned char>(line[colourEnd]))) {
+            ++colourEnd;
         }
-        if (tokenStart >= line.size()) {
-            break;
-        }
-
-        const char quote = line[tokenStart] == '\'' || line[tokenStart] == '"' ? line[tokenStart] : '\0';
-        const std::size_t colourStart = tokenStart + (quote == '\0' ? 0 : 1);
-        if (colourStart + 7 > line.size() || line[colourStart] != '#') {
-            searchFrom = colourStart;
+        searchFrom = colourEnd;
+        const auto digits = colourEnd - colourStart - 1;
+        if ((digits != 3 && digits != 4 && digits != 6 && digits != 8) ||
+            (colourEnd < line.size() &&
+             (std::isalnum(static_cast<unsigned char>(line[colourEnd])) ||
+              line[colourEnd] == '_' || line[colourEnd] == '-')) ||
+            (colourStart > 0 &&
+             (std::isalnum(static_cast<unsigned char>(line[colourStart - 1])) ||
+              line[colourStart - 1] == '$' || line[colourStart - 1] == '{' ||
+              line[colourStart - 1] == '#'))) {
             continue;
         }
-        bool valid = true;
-        for (std::size_t index = colourStart + 1; index < colourStart + 7; ++index) {
-            if (!std::isxdigit(static_cast<unsigned char>(line[index]))) {
-                valid = false;
-                break;
-            }
-        }
-        const std::size_t colourEnd = colourStart + 7;
-        if (!valid || (quote != '\0' && (colourEnd >= line.size() || line[colourEnd] != quote))) {
-            searchFrom = colourStart + 1;
-            continue;
-        }
-
-        std::string oldColour = line.substr(colourStart, 7);
+        const auto rgbDigits = digits <= 4 ? 3 : 6;
+        std::string oldColour = line.substr(colourStart, rgbDigits + 1);
         for (char& character : oldColour) {
             character = static_cast<char>(std::tolower(static_cast<unsigned char>(character)));
         }
@@ -1967,10 +1964,13 @@ std::size_t replaceThemeColours(std::string& line, const Theme& theme,
             }
         }
 
-        const std::size_t tokenEnd = colourEnd + (quote == '\0' ? 0 : 1);
-        const std::string replacement = "\"" + newColour + "\"";
-        line.replace(tokenStart, tokenEnd - tokenStart, replacement);
-        searchFrom = tokenStart + replacement.size();
+        if (digits == 4) {
+            newColour.append(2, line[colourEnd - 1]);
+        } else if (digits == 8) {
+            newColour += line.substr(colourEnd - 2, 2);
+        }
+        line.replace(colourStart, digits + 1, newColour);
+        searchFrom = colourStart + newColour.size();
         ++replacements;
     }
     return replacements;
@@ -2004,9 +2004,8 @@ bool renumberStepHeading(std::string& line, std::size_t number, bool& changed) {
 }
 //---------------------------------------------------------------------------------------------------------------------------------//
 
-bool restyleExistingScript(std::string& error) {
-    fs::path path;
-    if (gUseHum) {
+bool restyleExistingScript(std::string& error, fs::path path) {
+    if (path.empty() && gUseHum) {
         const fs::path start = fs::current_path();
         if (const auto selection = captureHum({"file", "--file", "--no-directory",
                                                "--header", "Select a script to restyle",
@@ -2046,7 +2045,6 @@ bool restyleExistingScript(std::string& error) {
     std::size_t replacementCount = 0;
     std::size_t headingUpdateCount = 0;
     std::size_t nextStepNumber = 1;
-    bool insideHumStyle = false;
     for (auto& scriptLine : lines) {
         bool headingChanged = false;
         if (renumberStepHeading(scriptLine, nextStepNumber, headingChanged)) {
@@ -2055,20 +2053,10 @@ bool restyleExistingScript(std::string& error) {
                 ++headingUpdateCount;
             }
         }
-        if (scriptLine.find("hum style") != std::string::npos) {
-            insideHumStyle = true;
-        }
-        if (insideHumStyle) {
-            replacementCount += replaceThemeColours(scriptLine, theme, colourMap, nextColour);
-        }
-        const auto lastCharacter = scriptLine.find_last_not_of(" \t");
-        const bool continues = lastCharacter != std::string::npos && scriptLine[lastCharacter] == '\\';
-        if (insideHumStyle && !continues) {
-            insideHumStyle = false;
-        }
+        replacementCount += replaceThemeColours(scriptLine, theme, colourMap, nextColour);
     }
     if (replacementCount == 0 && headingUpdateCount == 0) {
-        error = "no hexadecimal Hum foreground colours or out-of-sequence step headings were found in " +
+        error = "no HTML hex colours or out-of-sequence step headings were found in " +
                 path.string();
         return false;
     }
@@ -2316,7 +2304,7 @@ WizardResult runWizard() {
     
     std::optional<std::string> customTitleText;
     if (!steps.empty() && confirm("Add a custom DiamFont title to this build?", false)) {
-        customTitleText = prompt("Custom title text", projectName);
+        customTitleText = prompt("Custom title text", projectName, false);
     }
 
     std::optional<std::string> ttfxText;
@@ -2348,7 +2336,7 @@ void printUsage(const char* executable) {
               << "Interactive workflows:\n"
               << "  Create new scripts       Generate themed build and Git helpers\n"
               << "  Edit an existing script  Open in Nano, run, or format with Wombat\n"
-              << "  Restyle a script         Replace Hum hex colours with a selected theme\n"
+              << "  Restyle a script         Replace HTML hex colours with a selected theme\n"
               << "  Quit                     Exit without making changes\n\n"
               << "When Hum is available, Kizuku uses it for prompts, styling, confirmation,\n"
               << "and project-directory selection. Plain terminal prompts are used otherwise.\n"

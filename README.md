@@ -172,9 +172,10 @@ before the script is updated.
 ## Restyle an existing script
 
 Choose **Restyle an existing script**, select a shell script and then choose any
-built-in theme. Kizuku updates hexadecimal colours attached to Hum
-`--foreground` options while leaving numeric colours, unrelated hexadecimal
-text, and the rest of the script unchanged. It also finds `==> Step N:`
+built-in theme. In Edit, choose **Retheme Script** to use the same workflow on
+the selected file. Kizuku replaces HTML-style hex colours throughout the script,
+including in variables, Hum options, and embedded markup. It supports three,
+four, six, and eight hex digits and preserves alpha values. It also finds `==> Step N:`
 headings and renumbers them sequentially from one in source order. This
 renumbering still works when a script uses numeric colours and has no theme
 colours to replace. Known generated steps keep their semantic theme roles;

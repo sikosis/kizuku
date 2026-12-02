@@ -46,7 +46,7 @@ check_title_colour() {
 # Project, version, accept the derived directory, add every themed step using
 # the default Kizuku theme and default commands except for build, output, then
 # skip the Git script.
-printf '\nDemo App\n2.0\n\n\ny\ny\n\ny\nmake -j4\ny\n\ny\n\n%s/build.sh\ny\ny\nDemo build starting\ny\nHAIKU LOG\nn\n' "$test_dir" \
+printf '\nDemo App\n2.0\n\n\ny\ny\n\ny\nmake -j4\ny\n\ny\n\n%s/build.sh\ny\ny\nHAIKU LOG\ny\nDemo build starting\nn\n' "$test_dir" \
     | ./kizuku >/dev/null
 
 test -x "$test_dir/build.sh"
@@ -101,14 +101,14 @@ if grep -Fq -- '--foreground "#f2cc60"' "$test_dir/restyled.sh"; then
     exit 1
 fi
 
-# Repeated custom colours map consistently, while unrelated hex text is left alone.
+# Edit can retheme a selected script without asking for its path again.
 printf '#!/bin/sh\nhum style --foreground "#abcdef" "One"\nhum style \\\n    --foreground '\''#ABCDEF'\'' "Two"\necho "#123456"\n' \
     > "$test_dir/custom-colours.sh"
-printf 'Restyle an existing script\n%s/custom-colours.sh\nSunset\ny\n' "$test_dir" \
-    | ./kizuku >/dev/null
+printf 'Retheme Script\nSunset\ny\nClose\n' \
+    | ./kizuku "$test_dir/custom-colours.sh" >/dev/null
 sh -n "$test_dir/custom-colours.sh"
-test "$(grep -Fc -- '--foreground "#ffb703"' "$test_dir/custom-colours.sh")" -eq 2
-grep -Fq 'echo "#123456"' "$test_dir/custom-colours.sh"
+test "$(grep -Fc '#ffb703' "$test_dir/custom-colours.sh")" -eq 2
+grep -Fq 'echo "#fb8500"' "$test_dir/custom-colours.sh"
 
 # Restyle repairs duplicated step numbers even when numeric colours are left unchanged.
 printf '%s\n' \
@@ -346,6 +346,12 @@ grep -Fq 'echo "▗▖ ▗▖ ▗▄▖ ▗▄▄▄▖▗▖ ▗▖▗▖ ▗�
     "$test_dir/edit-custom-title.sh"
 grep -Fq '" | /boot/home/projects/ttfx-haiku/ttfx --random-effect' \
     "$test_dir/edit-custom-title.sh"
+
+# A custom title renders the uppercase N glyph.
+printf '#!/bin/sh\n' > "$test_dir/capital-title.sh"
+printf 'Add Custom Title\nN\n\ny\nClose\n' \
+    | ./kizuku "$test_dir/capital-title.sh" >/dev/null
+grep -Fq '▐▛▚▖▐▌' "$test_dir/capital-title.sh"
 
 # Insert the ready-made command for displaying the last Git commit.
 printf '#!/bin/sh\n' > "$test_dir/edit-git-show.sh"
